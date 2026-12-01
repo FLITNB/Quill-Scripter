@@ -1,7 +1,6 @@
 --! luart-extensions
 -- Quill-Scripter: An open-source wordprocessing app written in LuaRT
 -- © FLITNB
-
 import keyboard
 import sys
 import ui
@@ -22,6 +21,9 @@ local line_height = 18
 local cursor_visible = true
 local cursor_row = 1
 local cursor_col = 0
+
+local sel_start_row = 1
+local sel_start_col = 0
 
 -- make the size of the canvas a4 according to the window
 local function updateA4Size()
@@ -44,7 +46,40 @@ local function updateA4Size()
   canvas:center()
 end
 
+local function hasSelection()
+  return sel_start_row ~= cursor_row or sel_start_col ~= cursor_col
+end
+
+local function getSelectionBounds()
+  if sel_start_row < cursor_row or (sel_start_row == cursor_row and sel_start_col <= cursor_col) then
+    return sel_start_row, sel_start_col, cursor_row, cursor_col
+  else
+    return cursor_row, cursor_col, sel_start_row, sel_start_col
+  end
+end
+
+local function deleteSelection()
+  if not hasSelection() then
+    return
+  end
+  
+  local r1, c1, r2, c2 = getSelectionBounds()
+  if r1 == r2 then
+    lines[r1] = lines[r1]:sub(1, c1) .. lines[r1]:sub(c2 + 1)
+  else
+    lines[r1] = lines[r1]:sub(1, c1) .. lines[r2]:sub(c2 + 1)
+    for i = r2, r1 + 1, -1 do
+      table.remove(lines, i)
+    end
+  end
+  
+  cursor_row, cursor_col = r1, c1
+  sel_start_row, sel_start_col = r1, c1
+end
+
 local function addText(char)
+  deleteSelection()
+  
   local current = lines[cursor_row]
   local before = current:sub(1, cursor_col)
   local after = current:sub(cursor_col + 1)
@@ -56,7 +91,7 @@ local function addText(char)
       cursor_row =  cursor_row + 1
       cursor_col = 1
     else
-      local last_char = update:sub(-1)
+      local last_char = updated:sub(-1)
       lines[cursor_row] = updated:sub(1, -2)
       table.insert(lines, cursor_row + 1, last_char)
       cursor_col = cursor_col + 1
@@ -65,12 +100,16 @@ local function addText(char)
     lines[cursor_row] = updated
     cursor_col = cursor_col + 1
   end
+  
+  sel_start_row = cursor_row
+  sel_start_col = cursor_col
 end
 
 -- configure the input of the keys
 function win:onKey(key)
   local pressed = tostring(key)
   local shift = keyboard.isdown("SHIFT")
+  win:status("Pressed: " .. pressed)
   
   if pressed == "VK_RETURN" then
     local current = lines[cursor_row]
@@ -84,7 +123,9 @@ function win:onKey(key)
     
     
   elseif pressed == "VK_BACK" then
-    if cursor_col > 0 then
+    if hasSelection() then
+      deleteSelection()
+    elseif cursor_col > 0 then
       local current = lines[cursor_row]
       local before = current:sub(1, cursor_col - 1)
       local after = current:sub(cursor_col + 1)
@@ -107,7 +148,6 @@ function win:onKey(key)
       lines[cursor_row] = current .. lines[cursor_row + 1]
       table.remove(lines, cursor_row + 1)
     end
-    
   elseif pressed == "VK_SPACE" then
     addText(" ")
   elseif pressed == "VK_OEM_COMMA" then
@@ -185,15 +225,43 @@ function win:onKey(key)
       addText(pressed:lower())
     end
   end
-
+  
+  if not shift then
+    sel_start_row = cursor_row
+    sel_start_col = cursor_col
+  end
+  
   cursor_visible = true
   canvas:onPaint()
+  
 end
 
 -- print the text on the canvas when it's redrawn
 function canvas:onPaint()
   self:begin()
   self:clear()
+
+  if hasSelection() then
+    local r1, c1, r2, c2 = getSelectionBounds()
+    local old_color = self.color
+    self.color = 0x3399FFFF
+    
+    for r = r1, r2 do
+      local line = lines[r]
+      local start_c = (r == r1) and c1 or 0
+      local end_c = (r == r2) and c2 or #line
+      
+      local x1 = 10 + ((start_c > 0) and self:measure(line:sub(1, start_c)).width or 0)
+      local x2 = 10 + ((end_c > 0) and self:measure(line:sub(1, end_c)).width or 0)
+      local y = 10 + (r - 1) * line_height
+      
+      if x2 > x1 then
+        self:fillrect(x1, y, x2 - x1, line_height)
+      end
+    end
+  
+  self.color = old_color
+  end
 
   for i, line in ipairs(lines) do
     local y = 10 + (i - 1) * line_height
@@ -237,6 +305,9 @@ function deleteAll()
   cursor_row = 1
   cursor_col = 0
   canvas:onPaint()
+  
+  sel_start_row = 1
+  sel_start_col = 0
 end
 
 win:shortcut("o", deleteAll, true)
