@@ -56,7 +56,7 @@ local function addText(char)
       cursor_row =  cursor_row + 1
       cursor_col = 1
     else
-      local last_char = update:sub(-1)
+      local last_char = updated:sub(-1)
       lines[cursor_row] = updated:sub(1, -2)
       table.insert(lines, cursor_row + 1, last_char)
       cursor_col = cursor_col + 1
@@ -107,7 +107,6 @@ function win:onKey(key)
       lines[cursor_row] = current .. lines[cursor_row + 1]
       table.remove(lines, cursor_row + 1)
     end
-    
   elseif pressed == "VK_SPACE" then
     addText(" ")
   elseif pressed == "VK_OEM_COMMA" then
