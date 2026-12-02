@@ -253,10 +253,15 @@ function canvas:onPaint()
       
       local x1 = 10 + ((start_c > 0) and self:measure(line:sub(1, start_c)).width or 0)
       local x2 = 10 + ((end_c > 0) and self:measure(line:sub(1, end_c)).width or 0)
-      local y = 10 + (r - 1) * line_height
+      
+      
+      local m = self:measure(line ~= "" and line or "Tg")
+      local h = m.height > 0 and m.height or line_height
+      
+      local y = 10 + (r - 1) * line_height + math.floor((line_height - h) / 2)
       
       if x2 > x1 then
-        self:fillrect(x1, y, x2 - x1, line_height)
+        self:fillrect(x1, y, x2, y + line_height)
       end
     end
   
